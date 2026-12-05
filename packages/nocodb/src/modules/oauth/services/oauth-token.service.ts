@@ -133,15 +133,24 @@ export class OauthTokenService {
     code: string;
     redirectUri: string;
     codeVerifier?: string;
+    clientId?: string;
     clientSecret?: string;
     resource?: string;
   }): Promise<TokenResponse> {
-    const { code, redirectUri, codeVerifier, clientSecret } = params;
+    const { code, redirectUri, codeVerifier, clientId, clientSecret } = params;
 
     // Get authorization code
     const authCode = await OAuthAuthorizationCode.getByCode(code);
     if (!authCode) {
       throw new Error('invalid_grant: Invalid or expired authorization code');
+    }
+
+    // RFC 6749 §4.1.3: a code is only redeemable by the client it was issued
+    // to. Checked when the request names a client, before the code is claimed.
+    if (clientId && clientId !== authCode.fk_client_id) {
+      throw new Error(
+        'invalid_grant: Authorization code was not issued to this client',
+      );
     }
 
     if (
