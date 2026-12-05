@@ -231,6 +231,7 @@ export class OAuthController {
             code,
             redirectUri: redirect_uri,
             codeVerifier: code_verifier,
+            clientId,
             clientSecret,
             resource,
           });
