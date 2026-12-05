@@ -385,15 +385,16 @@ export class OauthTokenService {
 
     let tokenRecord: OAuthToken | null = null;
 
-    // Try to find token based on hint or try both types
+    // The hint only sets the lookup order: RFC 7009 §2.1 requires the search to
+    // extend to the other token type when the hinted one finds nothing.
     if (tokenTypeHint === 'refresh_token') {
-      tokenRecord = await OAuthToken.getByRefreshToken(token);
+      tokenRecord =
+        (await OAuthToken.getByRefreshToken(token)) ??
+        (await OAuthToken.getByAccessToken(token));
     } else {
-      // Try access token first, then refresh token
-      tokenRecord = await OAuthToken.getByAccessToken(token);
-      if (!tokenRecord) {
-        tokenRecord = await OAuthToken.getByRefreshToken(token);
-      }
+      tokenRecord =
+        (await OAuthToken.getByAccessToken(token)) ??
+        (await OAuthToken.getByRefreshToken(token));
     }
 
     if (!tokenRecord) {
