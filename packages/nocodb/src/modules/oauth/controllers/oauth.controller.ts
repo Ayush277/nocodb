@@ -329,11 +329,20 @@ export class OAuthController {
 
   @UseGuards(PublicApiLimiterGuard)
   @Post(['/api/v2/oauth/revoke'])
-  async revoke(@Body() body, @Headers('content-type') contentType: string) {
+  async revoke(
+    @Body() body,
+    @Headers('content-type') contentType: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    // RFC 7009 §2.2: only a completed revocation answers 200. A client that is
+    // told 2xx discards the token, so every failure needs an error status.
+    res.status(200);
+
     if (
       !contentType ||
       !contentType.includes('application/x-www-form-urlencoded')
     ) {
+      res.status(400);
       return {
         error: 'invalid_request',
         error_description:
@@ -346,6 +355,7 @@ export class OAuthController {
     const { client_id: clientId, client_secret: clientSecret } = body;
 
     if (!token || !clientId) {
+      res.status(400);
       return {
         error: 'invalid_request',
         error_description: 'Missing required parameters: token, client_id',
@@ -362,15 +372,26 @@ export class OAuthController {
 
       return { success: true };
     } catch (error) {
-      if (error.message === 'invalid_client') {
+      if (error.message?.startsWith('invalid_client:')) {
+        res.status(401);
         return {
           error: 'invalid_client',
-          error_description: 'Client authentication failed',
+          error_description: error.message.replace('invalid_client: ', ''),
         };
       }
+      if (error instanceof NcBaseError) {
+        res.status(400);
+        return {
+          error: 'invalid_request',
+          error_description: error.message,
+        };
+      }
+
+      logger.error('oauth_revoke_error', error);
+      res.status(500);
       return {
-        error: 'invalid_request',
-        error_description: error.message || 'Token revocation failed',
+        error: 'server_error',
+        error_description: 'An unexpected error occurred',
       };
     }
   }
